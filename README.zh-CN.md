@@ -22,6 +22,8 @@ Open Palace 不是一个记忆插件，我们希望构建的是一个完整的�
 
 所有数据存在 `~/.open-palace/`，一个你完全自主拥有和管理的 git 仓库。
 
+直接调用 Anthropic 时，推荐在服务进程的环境变量中设置 `ANTHROPIC_API_KEY`。请勿把密钥写入 `config.yaml` 或记忆条目。新数据仓库默认忽略 `config.yaml`，已有仓库自动提交时也会跳过该文件。已提交过的密钥请及时轮换。
+
 ### 当下普遍的问题
 
 现有 Agent 框架通过 context 指令和 Markdown 文件进行认知管理，但往往会频繁的出现问题：

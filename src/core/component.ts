@@ -32,13 +32,16 @@ export async function listComponents(type?: ComponentType): Promise<string[]> {
     : ["projects", "knowledge", "skills", "relationships"];
 
   for (const t of types) {
-    const dir = `${paths.componentsDir()}/${t}`;
+    const dir = paths.componentTypeDir(t);
     try {
       const entries = await fs.readdir(dir);
       for (const entry of entries) {
-        const stat = await fs.stat(`${dir}/${entry}`);
-        if (stat.isDirectory()) {
-          result.push(`${t}/${entry}`);
+        try {
+          const stat = await fs.stat(paths.componentDir(t, entry));
+          if (stat.isDirectory()) result.push(`${t}/${entry}`);
+        } catch {
+          // A rejected link or a concurrent removal only affects this entry.
+          continue;
         }
       }
     } catch {
@@ -54,16 +57,13 @@ export async function createComponent(
   key: string,
   summary: string
 ): Promise<void> {
-  const dir = paths.componentDir(type, key);
-  await fs.mkdir(dir, { recursive: true });
-  await fs.mkdir(paths.componentRawDir(type, key), { recursive: true });
-
-  await writeMarkdown(
-    paths.componentSummary(type, key),
-    `# ${key}\n\n${summary}\n`
-  );
-
-  await writeYaml(paths.componentChangelog(type, key), []);
+  // Validate every destination before creating or overwriting any of them.
+  const raw = paths.componentRawDir(type, key);
+  const summaryPath = paths.componentSummary(type, key);
+  const changelog = paths.componentChangelog(type, key);
+  await fs.mkdir(raw, { recursive: true });
+  await writeMarkdown(summaryPath, `# ${key}\n\n${summary}\n`);
+  await writeYaml(changelog, []);
 
   // Update L0 index
   const tag = TYPE_TAG_MAP[type];

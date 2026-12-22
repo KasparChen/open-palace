@@ -13,7 +13,7 @@ import {
   getSystemState,
   getScheduleInfo,
 } from "../core/system.js";
-import { updateConfig, getConfigValue } from "../core/config.js";
+import { updateConfig } from "../core/config.js";
 import { getLibrarianStatus } from "../core/librarian.js";
 
 /** Config paths for known cron systems. */
@@ -195,12 +195,11 @@ export function registerSystemTools(server: McpServer): void {
     },
     async ({ path, value }) => {
       await updateConfig(path, value);
-      const updated = await getConfigValue(path);
       return {
         content: [
           {
             type: "text",
-            text: `Config updated: ${path} = ${JSON.stringify(updated)}`,
+            text: `Config updated: ${path}`,
           },
         ],
       };

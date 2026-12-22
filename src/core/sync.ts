@@ -9,6 +9,7 @@
 import fs from "node:fs/promises";
 import crypto from "node:crypto";
 import path from "node:path";
+import os from "node:os";
 import { paths } from "../utils/paths.js";
 import { readYaml, writeYaml, writeMarkdown } from "../utils/yaml.js";
 import { gitCommit } from "./git.js";
@@ -72,11 +73,12 @@ async function detectWorkspacePath(
   }
 
   const candidates = [
-    path.join(process.env.HOME ?? "~", ".openclaw", "workspace"),
-    "~/.openclaw/workspace",
+    process.env.OPENCLAW_WORKSPACE_DIR,
+    path.join(os.homedir(), ".openclaw", "workspace"),
   ];
 
   for (const candidate of candidates) {
+    if (!candidate) continue;
     try {
       await fs.access(path.join(candidate, "SOUL.md"));
       return candidate;

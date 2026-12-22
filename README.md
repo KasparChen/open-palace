@@ -22,6 +22,8 @@ This is not a memory plugin. Open Palace manages the full cognitive stack:
 
 All stored locally in `~/.open-palace/`, a self-contained git repo you own.
 
+For direct Anthropic access, set `ANTHROPIC_API_KEY` in the server environment. Keep keys out of `config.yaml` and memory entries. New data repositories ignore `config.yaml`. Automatic commits also skip it in existing repositories. Rotate any key previously committed.
+
 ### The problem
 
 Current agent frameworks manage cognition through context instructions and markdown files. This breaks in predictable ways:

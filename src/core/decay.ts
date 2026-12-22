@@ -232,10 +232,8 @@ async function runDecay(
     if (archived.length === 0) continue;
 
     // Write archived entries to archive directory
-    const archiveDir = paths.archiveComponentDir(type, key);
-    await fs.mkdir(archiveDir, { recursive: true });
     const archiveMonth = new Date().toISOString().slice(0, 7);
-    const archivePath = `${archiveDir}/changelog-archived-${archiveMonth}.yaml`;
+    const archivePath = paths.archiveComponentChangelog(type, key, archiveMonth);
     const existingArchive =
       (await readYaml<ChangelogEntry[]>(archivePath)) ?? [];
     existingArchive.push(...archived);

@@ -3,6 +3,7 @@
  * All data lives under ~/.open-palace/ by default.
  */
 
+import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 
@@ -17,13 +18,33 @@ export function getDataDir(): string {
   return path.join(os.homedir(), ".open-palace");
 }
 
+// Resolve from the real data root. A new component may have no existing
+// ancestors below it. Reject links even when their targets do not exist yet.
+function dataPath(...segments: string[]): string {
+  let current = realpathSync(getDataDir());
+  for (const segment of segments) {
+    if (!segment || segment === "." || segment === ".." || /[\\/:\0]/.test(segment)) {
+      throw new Error("Invalid component path segment");
+    }
+    current = path.join(current, segment);
+    if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new Error("Symbolic link in component path");
+    }
+  }
+  return current;
+}
+
+function componentPath(type: string, key: string, ...files: string[]): string {
+  return dataPath("components", type, ...key.split("/"), ...files);
+}
+
 export const paths = {
   root: () => getDataDir(),
   config: () => path.join(getDataDir(), "config.yaml"),
   gitDir: () => path.join(getDataDir(), ".git"),
 
   // Index
-  masterIndex: () => path.join(getDataDir(), "index", "master.md"),
+  masterIndex: () => dataPath("index", "master.md"),
   weeklyDir: () => path.join(getDataDir(), "index", "weekly"),
   monthlyDir: () => path.join(getDataDir(), "index", "monthly"),
 
@@ -32,15 +53,15 @@ export const paths = {
   entity: (id: string) => path.join(getDataDir(), "entities", `${id}.yaml`),
 
   // Components
-  componentsDir: () => path.join(getDataDir(), "components"),
-  componentDir: (type: string, key: string) =>
-    path.join(getDataDir(), "components", type, key),
+  componentsDir: () => dataPath("components"),
+  componentTypeDir: (type: string) => dataPath("components", type),
+  componentDir: (type: string, key: string) => componentPath(type, key),
   componentSummary: (type: string, key: string) =>
-    path.join(getDataDir(), "components", type, key, "summary.md"),
+    componentPath(type, key, "summary.md"),
   componentChangelog: (type: string, key: string) =>
-    path.join(getDataDir(), "components", type, key, "changelog.yaml"),
+    componentPath(type, key, "changelog.yaml"),
   componentRawDir: (type: string, key: string) =>
-    path.join(getDataDir(), "components", type, key, "raw"),
+    componentPath(type, key, "raw"),
 
   // Global changelogs
   changelogsDir: () => path.join(getDataDir(), "changelogs"),
@@ -69,12 +90,12 @@ export const paths = {
 
   // Relationship profile
   relationshipProfile: (entityId: string) =>
-    path.join(getDataDir(), "components", "relationships", entityId, "profile.yaml"),
+    componentPath("relationships", entityId, "profile.yaml"),
 
   // Archive (Memory Decay)
   archiveDir: () => path.join(getDataDir(), "archive"),
-  archiveComponentDir: (type: string, key: string) =>
-    path.join(getDataDir(), "archive", "components", type, key),
+  archiveComponentChangelog: (type: string, key: string, month: string) =>
+    dataPath("archive", "components", type, ...key.split("/"), `changelog-archived-${month}.yaml`),
   archiveChangelogsDir: () =>
     path.join(getDataDir(), "archive", "changelogs"),
   decayState: () => path.join(getDataDir(), "decay-state.yaml"),

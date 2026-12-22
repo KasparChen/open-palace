@@ -15,6 +15,15 @@ export async function getGit(): Promise<SimpleGit> {
   return gitInstance;
 }
 
+// Ignore rules alone do not protect files tracked by older data repositories.
+async function stageData(g: SimpleGit): Promise<void> {
+  const staged = await g.raw(["diff", "--cached", "--name-only", "--", "config.yaml"]);
+  if (staged.trim()) throw new Error("Local configuration is staged. Skipping automatic commit.");
+  // Git rejects literal pathspecs for ignored files, even as exclusions.
+  const ignored = await g.checkIgnore("config.yaml");
+  await g.add(ignored.length ? ["."] : [".", ":(exclude)config.yaml"]);
+}
+
 export async function initGitRepo(): Promise<void> {
   const root = paths.root();
   try {
@@ -25,9 +34,9 @@ export async function initGitRepo(): Promise<void> {
     await g.addConfig("user.name", "Open Palace");
     await g.addConfig("user.email", "open-palace@local");
 
-    const gitignore = "# Open Palace gitignore\n*.tmp\n*.log\n";
+    const gitignore = "# Open Palace gitignore\n*.tmp\n*.log\n/config.yaml\n";
     await fs.writeFile(`${root}/.gitignore`, gitignore, "utf-8");
-    await g.add(".");
+    await stageData(g);
     await g.commit("init: Open Palace data directory");
   }
 }
@@ -35,9 +44,9 @@ export async function initGitRepo(): Promise<void> {
 export async function gitCommit(message: string): Promise<string | null> {
   try {
     const g = await getGit();
-    await g.add(".");
+    await stageData(g);
     const status = await g.status();
-    if (status.isClean()) return null;
+    if (!status.staged.length) return null;
     const result = await g.commit(message);
     return result.commit || null;
   } catch (err) {

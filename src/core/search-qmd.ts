@@ -6,28 +6,33 @@
  * Reuses OpenClaw's QMD infrastructure when available.
  */
 
-import { execSync, exec } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import path from "node:path";
 import { getDataDir } from "../utils/paths.js";
 import { getConfig } from "./config.js";
 import type { SearchBackend } from "./search.js";
 import type { SearchResult, SearchConfig } from "../types.js";
 
 function getQmdIndex(cfg?: Partial<SearchConfig>): string {
-  return cfg?.qmd_index ?? "open-palace";
+  const index = cfg?.qmd_index ?? "open-palace";
+  if (typeof index !== "string" || !/^[a-zA-Z0-9_][a-zA-Z0-9_-]*$/.test(index)) {
+    throw new Error("Invalid QMD index name");
+  }
+  return index;
 }
 
 function qmdAvailable(): boolean {
   try {
-    execSync("which qmd", { stdio: "pipe" });
+    execFileSync("qmd", ["--help"], { shell: false, stdio: "ignore", timeout: 5000 });
     return true;
   } catch {
     return false;
   }
 }
 
-function runQmd(args: string): Promise<string> {
+function runQmd(args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    exec(`qmd ${args}`, { timeout: 30000, maxBuffer: 1024 * 1024 * 5 }, (err, stdout, stderr) => {
+    execFile("qmd", args, { shell: false, timeout: 30000, maxBuffer: 1024 * 1024 * 5 }, (err, stdout, stderr) => {
       if (err) {
         reject(new Error(`qmd failed: ${stderr || err.message}`));
         return;
@@ -37,23 +42,21 @@ function runQmd(args: string): Promise<string> {
   });
 }
 
-async function ensureCollection(): Promise<void> {
-  const config = await getConfig();
-  const idx = getQmdIndex(config.search);
-  const dataDir = getDataDir();
+async function ensureCollection(idx: string): Promise<void> {
+  const dataDir = path.resolve(getDataDir());
 
   try {
     // Check if collection already exists by listing
-    const output = await runQmd(`--index ${idx} collection list`);
+    const output = await runQmd(["--index", idx, "collection", "list"]);
     if (output.includes("palace")) return;
   } catch {
     // Collection list may fail if index doesn't exist yet
   }
 
   try {
-    await runQmd(
-      `--index ${idx} collection add "${dataDir}" --name palace --mask "**/*.yaml,**/*.md"`
-    );
+    await runQmd([
+      "--index", idx, "collection", "add", dataDir, "--name", "palace", "--mask", "**/*.yaml,**/*.md",
+    ]);
   } catch {
     // May fail if collection already exists — that's fine
   }
@@ -76,13 +79,16 @@ export function createQmdBackend(): SearchBackend {
       const idx = getQmdIndex(config.search);
       const maxResults = limit ?? 20;
 
-      await ensureCollection();
-
-      const safeQuery = query.replace(/"/g, '\\"');
-      let cmd = `--index ${idx} search "${safeQuery}" --json -c palace`;
-      if (maxResults) cmd += ` --limit ${maxResults}`;
-
-      const output = await runQmd(cmd);
+      if (typeof query !== "string" || !query.trim() || /^\s*-|\0/.test(query)) {
+        throw new Error("Invalid QMD query");
+      }
+      if (!Number.isSafeInteger(maxResults) || maxResults < 1) {
+        throw new Error("Invalid QMD limit");
+      }
+      await ensureCollection(idx);
+      const output = await runQmd([
+        "--index", idx, "search", query, "--json", "-c", "palace", "--limit", String(maxResults),
+      ]);
       const parsed = JSON.parse(output);
       const results: SearchResult[] = [];
 
@@ -115,9 +121,9 @@ export function createQmdBackend(): SearchBackend {
       const config = await getConfig();
       const idx = getQmdIndex(config.search);
 
-      await ensureCollection();
+      await ensureCollection(idx);
 
-      const output = await runQmd(`--index ${idx} update`);
+      const output = await runQmd(["--index", idx, "update"]);
       const countMatch = output.match(/(\d+)\s+(?:files?|documents?)/i);
       const indexed = countMatch ? parseInt(countMatch[1], 10) : 0;
 

@@ -8,6 +8,10 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as config from "../core/config.js";
 import { formatConfigReference } from "../core/config.js";
 
+function isSensitive(key: string): boolean {
+  return /(?:apikey|token|password|secret|privatekey|authorization)$/i.test(key.replace(/[-_]/g, ""));
+}
+
 export function registerConfigTools(server: McpServer): void {
   server.tool(
     "mp_config_get",
@@ -16,9 +20,13 @@ export function registerConfigTools(server: McpServer): void {
       path: z.string().optional().describe("Dot-path to config value (e.g., 'librarian.schedules.digest')"),
     },
     async ({ path: dotPath }) => {
-      const value = await config.getConfigValue(dotPath);
+      // A direct lookup loses the key name before the JSON replacer sees it.
+      const value = dotPath?.split(".").some(isSensitive)
+        ? "***"
+        : await config.getConfigValue(dotPath);
+      const text = JSON.stringify(value, (key, item) => isSensitive(key) ? "***" : item, 2);
       return {
-        content: [{ type: "text", text: JSON.stringify(value, null, 2) }],
+        content: [{ type: "text", text: text ?? "null" }],
       };
     }
   );
